@@ -1,0 +1,16 @@
+# Created by Antigravity for NanoTick
+node_modules/
+frontend/dist/
+frontend/.vite/
+backend/build/
+backend/build-*/
+*.exe
+*.obj
+*.o
+*.a
+*.lib
+*.pdb
+*.log
+logs/
+.DS_Store
+Thumbs.db

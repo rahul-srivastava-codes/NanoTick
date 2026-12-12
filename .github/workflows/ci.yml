@@ -1,0 +1,110 @@
+name: NanoTick CI/CD Pipeline
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  backend-linux:
+    name: C++20 Backend (${{ matrix.compiler }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [g++, clang++]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake
+        run: |
+          cmake -S backend -B backend/build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_COMPILER=${{ matrix.compiler }} \
+            -DNANOTICK_ENABLE_MARCH_NATIVE=OFF
+
+      - name: Build Engine, Tests & Benchmarks
+        run: cmake --build backend/build --parallel
+
+      - name: Run Unit Tests
+        run: ctest --test-dir backend/build -L unit --output-on-failure
+
+      - name: Run Integration Tests
+        run: ctest --test-dir backend/build -L integration --output-on-failure
+
+      - name: Run Network E2E Tests
+        run: ctest --test-dir backend/build -L e2e --output-on-failure
+
+      - name: Run Tick-to-Trade Benchmark
+        run: ./backend/build/nanotick_bench
+
+  backend-windows:
+    name: C++20 Backend (Windows MSVC)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake
+        run: cmake -S backend -B backend/build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build Engine, Tests & Benchmarks
+        run: cmake --build backend/build --config Release --parallel
+
+      - name: Run All CTest Suites (Unit, Integration, E2E)
+        run: ctest --test-dir backend/build -C Release --output-on-failure
+
+  frontend-react:
+    name: React + TypeScript Dashboard
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Run Vitest Component & Hook Tests
+        run: npm test
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Vite production build
+        run: npm run build
+
+  fullstack-e2e:
+    name: Full-Stack Live Engine + WebSocket E2E
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build C++20 Engine
+        run: |
+          cmake -S backend -B backend/build -DCMAKE_BUILD_TYPE=Release -DNANOTICK_BUILD_TESTS=OFF -DNANOTICK_ENABLE_MARCH_NATIVE=OFF
+          cmake --build backend/build --parallel
+
+      - name: Build React Frontend
+        working-directory: frontend
+        run: |
+          npm install
+          npm run build
+
+      - name: Run Full-Stack Live E2E Suite
+        run: node scripts/e2e_fullstack.mjs
